@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>The Ring Chase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<style>
+  :root {
+    --rose: #e8768f; --gold: #f4c25b; --ink: #3a1626; --cream: #fff6ea;
+    --glass: rgba(42, 14, 30, 0.62);
+    --font: 'Baloo 2', 'Segoe UI', system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b0f1c; font-family: var(--font); color: var(--cream); touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; }
+  [hidden] { display: none !important; }
+  .hud { position: fixed; inset: 0; pointer-events: none; }
+  .top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .chip { background: var(--glass); border-radius: 999px; padding: 4px 14px; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stage { font-size: 14px; font-weight: 600; opacity: .9; }
+  .meter { position: relative; height: 14px; border-radius: 999px; background: var(--glass); overflow: hidden; }
+  .meter b { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(90deg, var(--rose), var(--gold)); border-radius: 999px; }
+  .meter span { position: absolute; right: 8px; top: -2px; font-size: 12px; font-weight: 800; color: var(--cream); }
+  .power { align-self: center; background: var(--glass); border-radius: 14px; padding: 4px 14px; font-weight: 800; text-align: center; min-width: 160px; }
+  .power i { display: block; height: 5px; border-radius: 3px; background: var(--gold); margin-top: 3px; }
+  .pausebtn { pointer-events: auto; position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--glass); color: var(--cream); font-size: 18px; }
+  .cine { position: fixed; inset: 0; pointer-events: none; }
+  .cine .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform .6s ease; }
+  .cine .bar.top { top: 0; } .cine .bar.bottom { bottom: 0; }
+  .cine .caption { position: absolute; left: 0; right: 0; bottom: calc(13vh + env(safe-area-inset-bottom)); text-align: center; font-size: clamp(22px, 6vw, 36px); font-weight: 800; color: var(--cream); text-shadow: 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .4s; }
+  .cine .caption.on { opacity: 1; }
+  .cine .namecard { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -50%) scale(3); opacity: 0; font-size: clamp(54px, 16vw, 110px); font-weight: 800; color: var(--gold); text-shadow: 0 6px 0 #7a2a3d, 0 0 30px rgba(255,200,90,.6); letter-spacing: .02em; }
+  .cine .namecard.slam { animation: slam .5s cubic-bezier(.2,1.6,.4,1) forwards; }
+  @keyframes slam { 0% { opacity: 0; transform: translate(-50%, -50%) scale(3) rotate(-8deg); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-4deg); } }
+  .cine .flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  .cine .flash.go { animation: flash .7s ease-out; }
+  @keyframes flash { 0% { opacity: .95; } 100% { opacity: 0; } }
+  .skipbtn { pointer-events: auto; position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(11vh + 12px); border: 0; border-radius: 999px; padding: 8px 16px; background: rgba(255,255,255,.18); color: var(--cream); font: 800 15px var(--font); }
+  @media (prefers-reduced-motion: reduce) { .cine .namecard.slam { animation: none; opacity: 1; transform: translate(-50%, -50%); } .cine .flash.go { animation: none; } }
+  .soundbtn { bottom: calc(66px + env(safe-area-inset-bottom)); font-size: 18px; }
+  .callbtn { pointer-events: auto; position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 150px; padding: 8px 14px; border: 0; border-radius: 16px; background: var(--glass); color: var(--cream); font: 800 16px var(--font); text-align: left; }
+  .callbtn .callbar { height: 8px; border-radius: 5px; background: rgba(255,255,255,0.18); overflow: hidden; }
+  .callbtn .callbar b { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--rose), var(--gold)); }
+  .callbtn:disabled { opacity: 0.85; }
+  .callbtn.ready { background: var(--gold); color: var(--ink); box-shadow: 0 0 0 0 rgba(244,194,91,.7); animation: callpulse 1s infinite; }
+  .callbtn.ready .callbar { background: rgba(58,22,38,0.2); }
+  @keyframes callpulse { 0% { box-shadow: 0 0 0 0 rgba(244,194,91,.75); } 100% { box-shadow: 0 0 0 16px rgba(244,194,91,0); } }
+  @media (prefers-reduced-motion: reduce) { .callbtn.ready { animation: none; } }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px max(16px, env(safe-area-inset-left)); background: radial-gradient(circle at 50% 40%, rgba(58, 22, 38, .35), rgba(20, 8, 16, .82)); }
+  /* start screen: title at the top, buttons at the bottom, the couple visible in between */
+  .startscreen { justify-content: space-between; padding-top: calc(28px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(20,8,16,.75), rgba(20,8,16,0) 30%, rgba(20,8,16,0) 62%, rgba(20,8,16,.82)); }
+  .starttop, .startbottom { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  html, body { overscroll-behavior: none; }
+  .titlescreen .kicker { font-size: 15px; letter-spacing: .04em; opacity: .85; }
+  .bigtitle { font-size: clamp(54px, 15vw, 96px) !important; line-height: .9 !important; }
+  .playbtn { font-size: 28px; padding: 14px 46px; border-radius: 22px; animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.06); } }
+  .linkbtn { background: none; border: 0; color: var(--cream); font: 600 16px var(--font); opacity: .8; min-height: 44px; cursor: pointer; }
+  .introscreen { justify-content: space-between; padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: calc(28px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(20,8,16,.55), rgba(20,8,16,0) 22%, rgba(20,8,16,0) 55%, rgba(20,8,16,.85)); }
+  .introtop, .introbottom { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, 100%); }
+  .song { margin: 0; font-size: 16px; font-weight: 600; opacity: .9; }
+  .introname { margin: 0; font-size: clamp(56px, 16vw, 100px); line-height: 1; color: var(--gold); text-shadow: 0 5px 0 #7a2a3d; animation: rise .8s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(30px) scale(.8); } }
+  .introline { margin: 0; font-size: 16px; opacity: .9; }
+  .introbar { width: 100%; height: 10px; border-radius: 6px; background: rgba(255,255,255,.18); overflow: hidden; }
+  .introbar b { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--rose), var(--gold)); }
+  .introstatus { margin: 0; font-size: 14px; opacity: .8; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { .playbtn, .introname { animation: none; } }
+  .quick { display: flex; align-items: center; gap: 8px; font-size: 14px; opacity: .85; min-height: 44px; cursor: pointer; }
+  .quick input { width: 20px; height: 20px; accent-color: var(--gold); }
+  .screen h1 { margin: 0; font-size: clamp(30px, 8vw, 54px); line-height: 1; color: var(--gold); text-shadow: 0 3px 0 #7a2a3d; text-wrap: balance; }
+  .screen h2 { margin: 0; font-size: clamp(24px, 6vw, 38px); color: var(--gold); text-wrap: balance; }
+  .screen p { margin: 0; max-width: 34ch; line-height: 1.4; opacity: .92; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .btn { font: 800 20px var(--font); color: var(--ink); background: var(--gold); border: 0; border-radius: 16px; padding: 10px 26px; cursor: pointer; box-shadow: 0 4px 0 #a8742a; }
+  .btn.alt { background: var(--rose); box-shadow: 0 4px 0 #9b3c52; }
+  .btn:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+  .hint { font-size: 14px; opacity: .8; }
+  .toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: clamp(28px, 8vw, 46px); font-weight: 800; color: var(--gold); text-shadow: 0 3px 0 #7a2a3d; pointer-events: none; transition: opacity .3s; }
+  #bar { width: min(260px, 70vw); height: 10px; background: var(--glass); border-radius: 6px; overflow: hidden; }
+  #bar b { display: block; height: 100%; width: 0; background: var(--gold); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="hud" id="hud" hidden>
+  <div class="top">
+    <div class="row">
+      <div class="chip">🪙 <span id="coins">0</span></div>
+      <div class="stage" id="stageName">Stage 1</div>
+      <div class="chip">❤️ <span id="hearts">0</span></div>
+    </div>
+    <div class="meter" aria-label="Distance to the thief"><b id="meter"></b><span>🦹 💍</span></div>
+    <div class="power" id="power" hidden><span id="powerName"></span><i id="powerBar"></i></div>
+  </div>
+  <button class="callbtn" id="callBtn" aria-label="Call your partner to tackle the thief" disabled>
+    <span class="calltxt" id="callTxt">Call Thajas</span>
+    <span class="callbar"><b id="callFill"></b></span>
+  </button>
+  <button class="pausebtn soundbtn" id="soundBtn" aria-label="Turn sound off">🔊</button>
+  <button class="pausebtn" id="pauseBtn" aria-label="Pause">❚❚</button>
+</div>
+
+<div class="screen" id="loading">
+  <h2>Getting everyone ready…</h2>
+  <div id="bar"><b></b></div>
+</div>
+
+<!-- 1. title menu -->
+<div class="screen startscreen titlescreen" id="title" hidden>
+  <div class="starttop">
+    <p class="kicker">Devika &amp; Thajas present</p>
+    <h1 class="bigtitle">The Ring<br>Chase</h1>
+    <p>Someone stole the engagement ring!</p>
+  </div>
+  <div class="startbottom">
+    <button class="btn playbtn" id="playBtn">▶ Play</button>
+    <label class="quick" for="quickTest"><input type="checkbox" id="quickTest"> Quick test: short 25-second stages</label>
+  </div>
+</div>
+
+<!-- 2. character select -->
+<div class="screen startscreen" id="start" hidden>
+  <div class="starttop">
+    <h2>Choose your runner</h2>
+    <p>Who will chase the thief?</p>
+  </div>
+  <div class="startbottom">
+  <div class="btns">
+    <button class="btn alt" data-runner="devika">Devika</button>
+    <button class="btn" data-runner="thajas">Thajas</button>
+  </div>
+  <p class="hint">Swipe left/right to change lanes, up to jump, down to slide. Arrow keys work too.<br>Collect coins to fill the meter, then tap it (or press E) to throw your partner at the thief!</p>
+  <button class="linkbtn" id="backBtn">‹ Back</button>
+  </div>
+</div>
+
+<!-- 3. the chosen runner's intro, with their song -->
+<div class="screen introscreen" id="intro" hidden>
+  <div class="introtop">
+    <p class="song" id="introSong">♪</p>
+  </div>
+  <div class="introbottom">
+    <h1 class="introname" id="introName"></h1>
+    <p class="introline" id="introLine"></p>
+    <div class="introbar"><b id="introFill"></b></div>
+    <p class="introstatus" id="introStatus">Getting ready…</p>
+    <button class="btn" id="introSkip" hidden>Skip ▸</button>
+  </div>
+</div>
+
+<div class="screen" id="card" hidden>
+  <h2 id="cardTitle"></h2>
+  <p id="cardText"></p>
+  <button class="btn" id="cardBtn">Go!</button>
+</div>
+
+<div class="screen" id="paused" hidden>
+  <h2>Paused</h2>
+  <div class="btns"><button class="btn" id="resumeBtn">Resume</button><button class="btn alt" id="quitBtn">Restart game</button></div>
+</div>
+
+<div class="toast" id="toast" style="opacity:0"></div>
+
+<!-- ending cutscene overlays -->
+<div class="cine" id="cine" hidden>
+  <div class="bar top"></div><div class="bar bottom"></div>
+  <div class="caption" id="cineCaption"></div>
+  <div class="namecard" id="nameCard">DEVAN!</div>
+  <div class="flash" id="flash"></div>
+  <button class="skipbtn" id="skipBtn">Skip ▸</button>
+</div>
+
+<script type="module" src="js/main.js?v=26"></script>
+</body>
+</html>
