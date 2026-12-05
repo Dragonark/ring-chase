@@ -397,7 +397,6 @@ function thiefSays(text, secs) {
 function activate(who) {
   endPower(true);
   const p = POWERS[who];
-  toast(ML.power[who]);
   sfx.power();
   // the thief panics with "Oodikkoo!" when a cousin comes to help (speech bubble above him too)
   setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 1.3); }, 250);
@@ -454,7 +453,6 @@ function callPartner() {
   G.meter = 0;
   G.state = 'throwscene';
   show('hud', false);
-  toast(ML.go(partnerMl()), 1100);
   // the chosen runner always does the throw, even mid power-up (the power-up resumes afterwards)
   const S = player.holder.position.clone(); S.y = 0;
   player.holder.visible = false;
@@ -516,7 +514,6 @@ function updateThrowScene() {
       knockT = 2.2 + (TS.END - TS.LAND); stumble = 0;
       prog = Math.min(0.999, prog + 0.12);
       for (let i = 0; i < 3; i++) poof(new THREE.Vector3(T.x + (Math.random() - 0.5), 0.6 + Math.random() * 0.6, T.z + (Math.random() - 0.5)));
-      toast(ML.knocked(partnerMl()), 1300);
       ph.rotation.set(0, 0, 0); ph.position.set(T.x, 0.55, T.z);
       partner.face(1); partner.once('Wave', 2);               // sitting on top of him, waving
       f.shake = 0.35;
@@ -589,6 +586,7 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => { t0 = null; });
 
 // ---------------------------------------------------------------- UI flow
+// (pop-up text is no longer used during play; kept for future use)
 function toast(text, ms = 1100) {
   const t = $('toast'); t.textContent = text; t.style.opacity = 1;
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.opacity = 0), ms);
@@ -623,7 +621,6 @@ function crash() {
   G.state = 'crash';
   sfx.crash();
   player.play('Idle');
-  toast(ML.oops, 1000);
   setTimeout(() => { resetStage(); G.state = 'play'; player.play('Run', 1.1); }, 1100);
 }
 function stageClear() {
@@ -1004,7 +1001,7 @@ function update(dt) {
         if (it.type === 'coin') { G.coins++; sfx.coin(); } else { G.hearts++; sfx.heart(); }
         const was = G.meter;
         G.meter = Math.min(PARTNER_COST, G.meter + (it.type === 'coin' ? 1 : 5));
-        if (was < PARTNER_COST && G.meter >= PARTNER_COST) { toast(ML.ready(partnerMl()), 1400); sfx.ready(); }
+        if (was < PARTNER_COST && G.meter >= PARTNER_COST) sfx.ready();   // the meter button glows and pulses; no pop-up text
         o.removeFromParent(); items.splice(i, 1); continue;
       }
     } else if (it.type === 'token') {
@@ -1018,7 +1015,7 @@ function update(dt) {
         if (hit) {
           if (active && active.who === 'rohith') { /* carried: pass by */ }
           else if (smashing() || P.invuln > 0) { knock(it); }
-          else if (P.shield) { P.invuln = 1; knock(it); endPower(); toast(ML.durgaSaved); }
+          else if (P.shield) { P.invuln = 1; knock(it); endPower(); }
           else { crash(); return; }
         }
       }
