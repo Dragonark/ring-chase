@@ -22,6 +22,8 @@ export function initAudio() {             // call from a tap/click (browsers nee
 const CLIP_FILES = {
   chath: 'sfx/chath-chath.mp3', jayaram: 'sfx/jayaram.mp3', oodikkoo: 'sfx/oodikkoo.mp3',
   surya: 'sfx/innu-ninte-avasanamaada.mp3',                              // Surya: "innu ninte avasaanamaada"
+  iniyum: 'sfx/iniyum-thallan.mp3',                                      // Devan after every hit he takes
+  cycle: 'sfx/cycle-ottikkunne.mp3', hammeee: 'sfx/hammeee.mp3',         // Devan's random power-up reactions (with oodikkoo)
   darshana: 'sfx/darshana.mp3', jacky: 'sfx/sagar-alias-jacky.mp3',   // the runners' intro songs
 };
 const clips = {}, clipPlaying = {}, clipSources = {}, clipWaiters = {};

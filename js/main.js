@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TILE, makeTile, makeObstacle, loadStageProps, getProp, loadGLB, PROP_KEYS, propCount } from './scenery.js?v=9';
 import { makeSky } from './sky.js?v=2';
-import { initAudio, sfx, startMusic, stopMusic, setMusicTempo, isMuted, setMuted, playClip, stopClip, whenClip, clipDuration, fadeClip } from './audio.js?v=6';
+import { initAudio, sfx, startMusic, stopMusic, setMusicTempo, isMuted, setMuted, playClip, stopClip, whenClip, clipDuration, fadeClip } from './audio.js?v=7';
 
 // ---------------------------------------------------------------- settings
 const params = new URLSearchParams(location.search);
@@ -43,6 +43,9 @@ const ML = {
   },
   oodikkoo: 'ഓടിക്കോ!',
   chath: 'ഛത് ഛത് ഛത്!',
+  cycle: 'റോഡിലൂടെ ആണോടാ സൈക്കിൾ ഓട്ടിക്കുന്നേ?',
+  hammeee: 'ഹമ്മേ!',
+  iniyum: 'ഒറ്റയടിക്ക് അങ്ങ് തീർത്തേക്ക്!',
   go: n => `പോ ${n}, പിടിക്ക്!`,
   knocked: n => `${n} അവനെ ഇടിച്ചിട്ടു!`,
   ready: n => `${n} റെഡി! മീറ്ററിൽ തൊട്ടോ`,
@@ -366,6 +369,12 @@ function makeScooter() {
   return g;
 }
 
+// Devan's voice lines: play the clip and show its words in a small bubble above him.
+// Skipped if that clip is still playing, so lines never stack up.
+function devanSays(line) {
+  if (playClip(line, 1.0)) thiefSays(ML[line], 1.3);
+}
+
 // comic speech bubble above the thief's head
 let bubble = null;
 function thiefSays(text, secs) {
@@ -487,8 +496,10 @@ function activate(who) {
   const p = POWERS[who];
   sfx.power();
   // the thief panics with "Oodikkoo!" when a cousin comes to help (speech bubble above him too)
-  // (cousins with their own entrance scene already said their line there)
-  if (!POWER_SCENES[who]) setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 1.3); }, 250);
+  // Devan reacts with a random line (cousins with their own entrance scene already said theirs).
+  // Meenachi's banana peel always gets "hammeee!" as he slips, then his "after a hit" line.
+  if (who === 'meenachi') { setTimeout(() => devanSays('hammeee'), 250); setTimeout(() => devanSays('iniyum'), 1700); }
+  else if (!POWER_SCENES[who]) setTimeout(() => devanSays(['oodikkoo', 'cycle', 'hammeee'][Math.floor(Math.random() * 3)]), 250);
   if (who === 'durga') sfx.shield();
   if (who === 'dev') sfx.scooter();
   if (who === 'meenachi') sfx.prank();
@@ -599,7 +610,8 @@ function updateThrowScene() {
     if (!f.landed) {
       f.landed = true;
       sfx.hit();
-      if (playClip('chath', 1.0)) thiefSays(ML.chath, 1.3);   // Devan's "chath chath chath!" as they land on him
+      devanSays('chath');                                       // Devan's "chath chath chath!" as they land on him
+      setTimeout(() => devanSays('iniyum'), 2500);              // ...then, as he gets up: "iniyum thallan kondu pokunnengil..."
       knockT = 2.2 + (TS.END - TS.LAND); stumble = 0;
       prog = Math.min(0.999, prog + 0.12);
       for (let i = 0; i < 3; i++) poof(new THREE.Vector3(T.x + (Math.random() - 0.5), 0.6 + Math.random() * 0.6, T.z + (Math.random() - 0.5)));
@@ -1198,7 +1210,7 @@ if (params.has('debug')) {
     G, get P() { return P; }, get player() { return player; }, get items() { return items; }, get prog() { return prog; }, get active() { return active; },
     step(seconds, dt = 1 / 30) { for (let t = 0; t < seconds && G.state === 'play'; t += dt) { update(dt); for (const m of mixers) m.update(dt); } return G.state; },
     give(who) { activate(who); }, sfx, ending() { stopMusic(); startEnding(); }, get E() { return E; },
-    seek(t) { if (!E) return; const prev = E.t; E.start = performance.now() - t * 1000; for (let s = prev; s <= t; s += 0.05) { E.start = performance.now() - s * 1000; updateEnding(0.05); } E.start = performance.now() - t * 1000; updateEnding(0); for (const m of mixers) m.update(0.3); renderer.render(scene, camera); },
+    seek(t) { if (!E) return; const prev = E.t; for (let s = prev; s <= t && E; s += 0.05) { E.start = performance.now() - s * 1000; updateEnding(0.05); } if (E) { E.start = performance.now() - t * 1000; updateEnding(0); } for (const m of mixers) m.update(0.3); renderer.render(scene, camera); },
     fillMeter() { G.meter = PARTNER_COST; updateHud(); }, callPartner,
     powerScene(who) { startPowerScene(who); }, psSeek(t) { if (PS) { PS.start = performance.now() - t * 1000; PS.spoke = true; renderer.render(scene, camera); for (const m of mixers) m.update(0.05); renderPowerScene(); } }, get PS() { return PS; },
     throwSeek(t) { if (!throwFx) return; for (let s = 0; s <= t; s += 0.1) { throwFx.start = performance.now() - s * 1000; updateThrowScene(); if (!throwFx) return; } for (const m of mixers) m.update(0.2); renderer.render(scene, camera); }, get throwFx() { return throwFx; }, get knockT() { return knockT; },
