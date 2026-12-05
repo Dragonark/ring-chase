@@ -29,6 +29,8 @@
   .power i { display: block; height: 5px; border-radius: 3px; background: var(--gold); margin-top: 3px; }
   .pausebtn { pointer-events: auto; position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--glass); color: var(--cream); font-size: 18px; }
   .cine { position: fixed; inset: 0; pointer-events: none; }
+  .cine.psonly .bar, .cine.psonly .skipbtn, .cine.psonly .caption, .cine.psonly .namecard { display: none; }
+  .psframe { position: fixed; left: 0; right: 0; pointer-events: none; border-top: 7px solid var(--gold); border-bottom: 7px solid var(--gold); box-shadow: 0 0 0 4px #3a1626, 0 0 40px rgba(0,0,0,.55); }
   .cine .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform .6s ease; }
   .cine .bar.top { top: 0; } .cine .bar.bottom { bottom: 0; }
   .cine .caption { position: absolute; left: 0; right: 0; bottom: calc(13vh + env(safe-area-inset-bottom)); text-align: center; font-size: clamp(22px, 6vw, 36px); font-weight: 800; color: var(--cream); text-shadow: 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .4s; }
@@ -171,6 +173,9 @@
 
 <div class="toast" id="toast" style="opacity:0"></div>
 
+<!-- frame around a cousin's entrance strip -->
+<div class="psframe" id="psFrame" hidden></div>
+
 <!-- ending cutscene overlays -->
 <div class="cine" id="cine" hidden>
   <div class="bar top"></div><div class="bar bottom"></div>
@@ -180,6 +185,6 @@
   <button class="skipbtn" id="skipBtn">Skip ▸</button>
 </div>
 
-<script type="module" src="js/main.js?v=30"></script>
+<script type="module" src="js/main.js?v=32"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TILE, makeTile, makeObstacle, loadStageProps, getProp, loadGLB, PROP_KEYS, propCount } from './scenery.js?v=9';
 import { makeSky } from './sky.js?v=2';
-import { initAudio, sfx, startMusic, stopMusic, setMusicTempo, isMuted, setMuted, playClip, stopClip, whenClip, clipDuration, fadeClip } from './audio.js?v=5';
+import { initAudio, sfx, startMusic, stopMusic, setMusicTempo, isMuted, setMuted, playClip, stopClip, whenClip, clipDuration, fadeClip } from './audio.js?v=6';
 
 // ---------------------------------------------------------------- settings
 const params = new URLSearchParams(location.search);
@@ -394,12 +394,101 @@ function thiefSays(text, secs) {
   setTimeout(() => { if (bubble === mine) { mine.removeFromParent(); bubble = null; } }, secs * 1000);
 }
 
+// ---------------------------------------------------------------- cousin entrance scenes
+// A comic strip across the middle of the screen: the cousin dashes from left to right in full sprint
+// pose over a sunburst with speed lines, and says their line. Then you play as them.
+const POWER_SCENES = {
+  surya: { clip: 'surya', burst: ['#1f5fd6', '#3d8bff'], lines: '#ffffff' },   // "innu ninte avasaanamaada"
+};
+let PS = null;
+function sunburst(c1, c2) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = c1; x.fillRect(0, 0, 1024, 512);
+  x.fillStyle = c2;
+  for (let i = 0; i < 28; i++) {
+    const a0 = i / 28 * Math.PI * 2, a1 = a0 + Math.PI / 28;
+    x.beginPath(); x.moveTo(512, 256); x.lineTo(512 + Math.cos(a0) * 1200, 256 + Math.sin(a0) * 1200); x.lineTo(512 + Math.cos(a1) * 1200, 256 + Math.sin(a1) * 1200); x.fill();
+  }
+  const g = x.createRadialGradient(512, 256, 30, 512, 256, 560);
+  g.addColorStop(0, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function startPowerScene(who) {
+  const cfg = POWER_SCENES[who];
+  G.state = 'powerscene';
+  show('hud', false);
+  const s = new THREE.Scene();
+  s.add(new THREE.HemisphereLight(0xffffff, 0x445577, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 3, 5); s.add(key);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100); cam.position.set(0, 0.2, 9); cam.lookAt(0, 0.2, 0);
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(64, 22), new THREE.MeshBasicMaterial({ map: sunburst(...cfg.burst), toneMapped: false }));
+  bg.position.z = -4; s.add(bg);
+  // speed lines streaking right-to-left behind and in front of the runner
+  const lines = [];
+  const lm = new THREE.MeshBasicMaterial({ color: cfg.lines, transparent: true, opacity: 0.85, toneMapped: false });
+  for (let i = 0; i < 26; i++) {
+    const l = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), lm);
+    l.scale.set(1.5 + Math.random() * 3.5, 0.03 + Math.random() * 0.05, 1);
+    l.position.set((Math.random() - 0.5) * 22, (Math.random() - 0.5) * 3.6, Math.random() < 0.3 ? 1.5 : -1);
+    l.userData.v = 28 + Math.random() * 22;
+    s.add(l); lines.push(l);
+  }
+  const actor = makeChar(who);
+  actor.holder.rotation.y = -Math.PI / 2;               // facing right (+X)
+  actor.holder.rotation.z = -0.32;                      // sprinting lean
+  actor.root.scale.setScalar(CHAR_SCALE * 1.9);         // big: he fills most of the strip's height
+  actor.play('Run', 2.4);                               // legs going flat out
+  s.add(actor.holder);
+  const D = Math.max(2.2, clipDuration(cfg.clip) + 0.3);
+  PS = { who, s, cam, actor, lines, start: performance.now(), D, spoke: false };
+  $('psFrame').hidden = false;
+  const f = $('flash'); show('cine'); $('cine').classList.add('psonly');
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); setTimeout(() => f.classList.remove('go'), 800);
+  sfx.power(); sfx.throw();
+}
+function renderPowerScene() {
+  const p = PS, t = (performance.now() - p.start) / 1000;
+  // fast in from the left, a slow-motion glide through the middle while he talks, then zoom off right
+  const enter = 0.35, exit = p.D - 0.35;
+  let x;
+  if (t < enter) { const u = t / enter; x = -9 + 8 * (1 - (1 - u) * (1 - u)); }
+  else if (t < exit) { const u = (t - enter) / (exit - enter); x = -1 + 2 * u; }
+  else { const u = (t - exit) / 0.35; x = 1 + 9 * u * u; }
+  p.actor.holder.position.set(x, -1.5, 0);
+  for (const l of p.lines) { l.position.x -= l.userData.v / 60; if (l.position.x < -12) l.position.x = 12; }
+  if (!p.spoke && t > 0.3) { p.spoke = true; playClip(POWER_SCENES[p.who].clip, 1.0); }
+  // draw the strip over the frozen game: the middle third of the screen
+  const W = innerWidth, H = innerHeight, sh = Math.round(H * (0.3 + 0.08 * portrait)), sy = Math.round((H - sh) / 2);
+  p.cam.aspect = W / sh; p.cam.updateProjectionMatrix();
+  p.cam.position.z = 7.2 + 1.5 * portrait;              // a bit further back on tall phones so he fits
+  renderer.setScissorTest(true);
+  renderer.setScissor(0, sy, W, sh); renderer.setViewport(0, sy, W, sh);
+  renderer.clearDepth();
+  renderer.render(p.s, p.cam);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  const fr = $('psFrame'); fr.style.top = (H - sy - sh) + 'px'; fr.style.height = sh + 'px';
+  if (t >= p.D) endPowerScene();
+}
+function endPowerScene() {
+  const p = PS; if (!p) return;
+  PS = null;
+  dropChar(p.actor);
+  p.s.traverse(o => { if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } if (o.geometry) o.geometry.dispose(); });
+  $('psFrame').hidden = true; show('cine', false); $('cine').classList.remove('psonly');
+  show('hud');
+  G.state = 'play';
+  activate(p.who);                                      // now you play as them for the length of the power-up
+}
+
 function activate(who) {
   endPower(true);
   const p = POWERS[who];
   sfx.power();
   // the thief panics with "Oodikkoo!" when a cousin comes to help (speech bubble above him too)
-  setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 1.3); }, 250);
+  // (cousins with their own entrance scene already said their line there)
+  if (!POWER_SCENES[who]) setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 1.3); }, 250);
   if (who === 'durga') sfx.shield();
   if (who === 'dev') sfx.scooter();
   if (who === 'meenachi') sfx.prank();
@@ -1005,7 +1094,11 @@ function update(dt) {
         o.removeFromParent(); items.splice(i, 1); continue;
       }
     } else if (it.type === 'token') {
-      if (dz < 0.9 && dx < 0.8) { dropChar(it.ch); o.removeFromParent(); items.splice(i, 1); activate(it.who); continue; }
+      if (dz < 0.9 && dx < 0.8) {
+        dropChar(it.ch); o.removeFromParent(); items.splice(i, 1);
+        if (POWER_SCENES[it.who]) startPowerScene(it.who); else activate(it.who);   // some cousins get an entrance first
+        continue;
+      }
     } else if (it.type === 'obs' && !it.hit) {
       if (dz < it.hz + 0.3 && dx < it.hx + 0.25) {
         let hit = false;
@@ -1066,6 +1159,7 @@ function frame() {
   if (sky) sky.update(G.state === 'paused' ? 0 : dt, camera.position);
   if (G.state === 'cutscene') updateEnding(dt);
   else if (G.state === 'throwscene') updateThrowScene();
+  else if (G.state === 'powerscene') { /* gameplay frozen behind the entrance strip */ }
   else if (G.state === 'intro') updateIntro();
   else if (player && ['play', 'crash', 'card', 'paused'].includes(G.state)) {
     // camera follows tightly behind, swinging with lane dodges and rising a little on jumps
@@ -1074,6 +1168,7 @@ function frame() {
     camera.lookAt(P.x * (0.55 - 0.3 * portrait), 1.0 + P.y * 0.3, P.z - 8);
   }
   renderer.render(scene, camera);
+  if (PS) renderPowerScene();
   requestAnimationFrame(frame);
 }
 
@@ -1105,6 +1200,7 @@ if (params.has('debug')) {
     give(who) { activate(who); }, sfx, ending() { stopMusic(); startEnding(); }, get E() { return E; },
     seek(t) { if (!E) return; const prev = E.t; E.start = performance.now() - t * 1000; for (let s = prev; s <= t; s += 0.05) { E.start = performance.now() - s * 1000; updateEnding(0.05); } E.start = performance.now() - t * 1000; updateEnding(0); for (const m of mixers) m.update(0.3); renderer.render(scene, camera); },
     fillMeter() { G.meter = PARTNER_COST; updateHud(); }, callPartner,
+    powerScene(who) { startPowerScene(who); }, psSeek(t) { if (PS) { PS.start = performance.now() - t * 1000; PS.spoke = true; renderer.render(scene, camera); for (const m of mixers) m.update(0.05); renderPowerScene(); } }, get PS() { return PS; },
     throwSeek(t) { if (!throwFx) return; for (let s = 0; s <= t; s += 0.1) { throwFx.start = performance.now() - s * 1000; updateThrowScene(); if (!throwFx) return; } for (const m of mixers) m.update(0.2); renderer.render(scene, camera); }, get throwFx() { return throwFx; }, get knockT() { return knockT; },
     token(who, ahead = 7) {
       for (const it of items.filter(i => i.type !== 'token' && i.lane === P.lane && i.obj.position.z > P.z - ahead - 3)) { it.obj.removeFromParent(); items.splice(items.indexOf(it), 1); }

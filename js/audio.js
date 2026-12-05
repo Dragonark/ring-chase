@@ -21,6 +21,7 @@ export function initAudio() {             // call from a tap/click (browsers nee
 // ------------------------------------------------------------ recorded clips (files you add in game/sfx)
 const CLIP_FILES = {
   chath: 'sfx/chath-chath.mp3', jayaram: 'sfx/jayaram.mp3', oodikkoo: 'sfx/oodikkoo.mp3',
+  surya: 'sfx/innu-ninte-avasanamaada.mp3',                              // Surya: "innu ninte avasaanamaada"
   darshana: 'sfx/darshana.mp3', jacky: 'sfx/sagar-alias-jacky.mp3',   // the runners' intro songs
 };
 const clips = {}, clipPlaying = {}, clipSources = {}, clipWaiters = {};
