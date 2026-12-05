@@ -371,20 +371,24 @@ let bubble = null;
 function thiefSays(text, secs) {
   if (!thief) return;
   if (bubble) { bubble.removeFromParent(); bubble.material.map.dispose(); bubble.material.dispose(); }
-  const c = document.createElement('canvas'); c.width = 512; c.height = 200;
+  // a compact bubble sized to the words
+  const FONT = '800 52px "Baloo 2", "Baloo Chettan 2", system-ui, sans-serif';
+  const m = document.createElement('canvas').getContext('2d'); m.font = FONT;
+  const W = Math.max(180, Math.ceil(m.measureText(text).width) + 56), H = 150;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
-  x.fillStyle = '#fff6ea'; x.strokeStyle = '#3a1626'; x.lineWidth = 10;
-  x.beginPath(); x.roundRect(10, 10, 492, 140, 60); x.fill(); x.stroke();
-  x.beginPath(); x.moveTo(220, 145); x.lineTo(256, 192); x.lineTo(290, 145); x.closePath(); x.fill(); x.stroke();
-  x.fillRect(222, 136, 66, 14);
+  x.fillStyle = '#fff6ea'; x.strokeStyle = '#3a1626'; x.lineWidth = 8;
+  x.beginPath(); x.roundRect(6, 6, W - 12, 100, 44); x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(W / 2 - 22, 102); x.lineTo(W / 2, 142); x.lineTo(W / 2 + 22, 102); x.closePath(); x.fill(); x.stroke();
+  x.fillRect(W / 2 - 20, 96, 40, 10);
   x.fillStyle = '#3a1626'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '800 62px "Baloo 2", "Baloo Chettan 2", system-ui, sans-serif';
-  x.fillText(text, 256, 82, 460);
+  x.font = FONT;
+  x.fillText(text, W / 2, 58);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   // fixed on-screen size, so it stays readable however far ahead the thief is
   bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
-  const s = 0.34 + 0.1 * portrait;
-  bubble.scale.set(s, s * 200 / 512, 1); bubble.position.set(0, 3.0, 0); bubble.renderOrder = 10;
+  const h = 0.075 + 0.02 * portrait;
+  bubble.scale.set(h * W / H, h, 1); bubble.position.set(0, 3.0, 0); bubble.renderOrder = 10;
   thief.holder.add(bubble);
   const mine = bubble;
   setTimeout(() => { if (bubble === mine) { mine.removeFromParent(); bubble = null; } }, secs * 1000);
@@ -396,7 +400,7 @@ function activate(who) {
   toast(ML.power[who]);
   sfx.power();
   // the thief panics with "Oodikkoo!" when a cousin comes to help (speech bubble above him too)
-  setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 2.8); }, 250);
+  setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 1.3); }, 250);
   if (who === 'durga') sfx.shield();
   if (who === 'dev') sfx.scooter();
   if (who === 'meenachi') sfx.prank();
@@ -450,8 +454,6 @@ function callPartner() {
   world.add(ch.holder);
   throwFx = { ch, from, t: 0, dur: 0.7, hit: false, after: 0 };
   toast(ML.go(partnerMl()), 900);
-  // the thief's "chath chath chath!" as your partner comes flying at him
-  setTimeout(() => { if (playClip('chath', 1.0)) thiefSays(ML.chath, 2.4); }, 150);
 }
 
 function updateThrow(dt, tz) {
@@ -467,6 +469,8 @@ function updateThrow(dt, tz) {
     if (u >= 1) {
       f.hit = true;
       sfx.hit();
+      // Devan's "chath chath chath!" the moment your partner knocks him down
+      if (playClip('chath', 1.0)) thiefSays(ML.chath, 1.3);
       knockT = 2.2; stumble = 0;
       prog = Math.min(0.999, prog + 0.12);
       poof(to);
