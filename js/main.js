@@ -219,7 +219,7 @@ function resetStage() {
   spawnZ = -25; prog = 0; elapsed = 0; powerTimer = 0; nextPower = 9 + Math.random() * 6; active = null;
   thiefLane = 1; thiefX = 0; thiefTimer = 2; thiefHop = 0; stumble = 0;
   G.coins = G.stageCoins; G.hearts = G.stageHearts; G.meter = G.stageMeter;
-  if (throwFx) { dropChar(throwFx.ch); throwFx = null; }
+  if (throwFx) { dropChar(throwFx.thrower); dropChar(throwFx.partner); throwFx = null; player.holder.visible = true; }
   knockT = 0; thief.holder.rotation.set(0, 0, 0);
   show('power', false);
   updateHud();
@@ -442,49 +442,112 @@ let throwFx = null, knockT = 0;
 const partnerName = () => (G.runnerName === 'devika' ? 'thajas' : 'devika');
 const partnerLabel = () => (G.runnerName === 'devika' ? 'Thajas' : 'Devika');
 
+// The throw is a short cutscene (about 3.4 s, played on the real clock):
+//   0.0-1.4  the chosen runner grabs their partner and swings them round in two full spins
+//   1.4      lets go: the partner is launched high into the sky
+//   1.4-2.7  the partner sails up and comes crashing down on the thief
+//   2.7      impact: thief flattened, "chath chath chath!", sparkles
+//   3.4      back to the run (obstacles just ahead are cleared so you don't crash straight away)
+const TS = { SPIN: 1.4, LAND: 2.7, END: 3.4 };
 function callPartner() {
   if (G.state !== 'play' || throwFx || G.meter < PARTNER_COST) return;
   G.meter = 0;
+  G.state = 'throwscene';
+  show('hud', false);
+  toast(ML.go(partnerMl()), 1100);
+  // the chosen runner always does the throw, even mid power-up (the power-up resumes afterwards)
+  const S = player.holder.position.clone(); S.y = 0;
+  player.holder.visible = false;
+  if (scooter) scooter.visible = false;
+  if (shieldMesh) shieldMesh.visible = false;
+  const thrower = makeChar(G.runnerName); thrower.holder.position.copy(S); thrower.play('Idle'); world.add(thrower.holder);
+  const partner = makeChar(partnerName()); partner.play('Jump'); world.add(partner.holder);
+  const T = new THREE.Vector3(thiefX, 0, thief.holder.position.z);
+  thief.play('Idle');
+  throwFx = { start: performance.now(), S, T, thrower, partner, released: false, landed: false, from: null };
   sfx.throw();
-  player.once('Throw', 0.55);
-  const ch = makeChar(partnerName());
-  ch.once('Throw', 5);                     // arms stretched forward, superhero style
-  const from = player.holder.position.clone().add(new THREE.Vector3(0, 1.2, -0.3));
-  ch.holder.position.copy(from);
-  world.add(ch.holder);
-  throwFx = { ch, from, t: 0, dur: 0.7, hit: false, after: 0 };
-  toast(ML.go(partnerMl()), 900);
 }
 
-function updateThrow(dt, tz) {
-  const f = throwFx, h = f.ch.holder;
-  if (!f.hit) {
-    f.t += dt;
-    const u = Math.min(1, f.t / f.dur);
-    const to = new THREE.Vector3(thiefX, 0.9, tz + 0.4);
-    h.position.lerpVectors(f.from, to, u);
-    h.position.y += Math.sin(u * Math.PI) * 2.2;          // arc through the air
-    h.rotation.x = -1.25 + u * 0.3;                         // flying head-first
-    h.rotation.z = Math.sin(u * Math.PI * 4) * 0.15;
-    if (u >= 1) {
-      f.hit = true;
-      sfx.hit();
-      // Devan's "chath chath chath!" the moment your partner knocks him down
-      if (playClip('chath', 1.0)) thiefSays(ML.chath, 1.3);
-      knockT = 2.2; stumble = 0;
-      prog = Math.min(0.999, prog + 0.12);
-      poof(to);
-      toast(ML.knocked(partnerMl()), 1300);
-      h.rotation.set(0, 0, 0);
-      f.ch.face(1); f.ch.once('Wave', 0.9);
+function updateThrowScene() {
+  const f = throwFx; if (!f) return;
+  const t = (performance.now() - f.start) / 1000;
+  const { S, T, thrower, partner } = f;
+  const ph = partner.holder;
+  if (t < TS.SPIN) {
+    // swinging round: speeds up, partner lifts off the ground and stretches out horizontally
+    const u = t / TS.SPIN, a = u * u * Math.PI * 4;          // two full turns, accelerating
+    thrower.holder.rotation.y = a;
+    const r = 0.95 + 0.25 * u;
+    ph.position.set(S.x - Math.sin(a) * r, 0.35 + 0.75 * u, S.z - Math.cos(a) * r);
+    ph.rotation.set(0, a, 0);
+    ph.rotateZ(-1.35 * u);                                    // legs fly out sideways
+    // camera circles the other way, close and low, for drama
+    const ca = -a * 0.35 + 0.6;
+    camera.position.set(S.x + Math.sin(ca) * 4.2, 2.0 + u * 0.6, S.z + Math.cos(ca) * 4.2);
+    camera.lookAt(S.x, 1.0, S.z);
+    if (!f.whoosh && u > 0.55) { f.whoosh = true; sfx.slide(); }
+  } else if (t < TS.LAND) {
+    if (!f.released) {
+      f.released = true;
+      f.from = ph.position.clone();
+      thrower.holder.rotation.y = 0; thrower.once('Throw', 0.8);
+      partner.once('Throw', 5);                                // arms out, superhero dive
+      sfx.jump();
+    }
+    // a big arc: up into the sky, then straight down onto the thief
+    const u = (t - TS.SPIN) / (TS.LAND - TS.SPIN);
+    const hx = THREE.MathUtils.lerp(f.from.x, T.x, u), hz = THREE.MathUtils.lerp(f.from.z, T.z, u);
+    const apex = 9;
+    const y = THREE.MathUtils.lerp(f.from.y, 1.6, u) + apex * 4 * u * (1 - u);
+    ph.position.set(hx, y, hz);
+    ph.rotation.set(-0.4 - u * Math.PI * 1.5, 0, 0);          // tumbling forward, ending head-down
+    if (u < 0.45) {                                            // watch them go up from behind the runner
+      camera.position.set(S.x + 1.6, 2.2, S.z + 4.5);
+      camera.lookAt(hx, y * 0.8, hz);
+    } else {                                                   // cut to the thief, who looks up too late
+      camera.position.set(T.x + 3.0, 2.4, T.z + 5.0);
+      camera.lookAt(T.x, 1.6 + Math.max(0, y - 2) * 0.35, T.z);
     }
   } else {
-    // stand by the fallen thief for a moment, wave, then pop away
-    f.after += dt;
-    h.position.set(thiefX + 0.9, 0, tz + 0.6);
-    if (f.after > 0.9) { poof(h.position); dropChar(f.ch); throwFx = null; }
+    if (!f.landed) {
+      f.landed = true;
+      sfx.hit();
+      if (playClip('chath', 1.0)) thiefSays(ML.chath, 1.3);   // Devan's "chath chath chath!" as they land on him
+      knockT = 2.2 + (TS.END - TS.LAND); stumble = 0;
+      prog = Math.min(0.999, prog + 0.12);
+      for (let i = 0; i < 3; i++) poof(new THREE.Vector3(T.x + (Math.random() - 0.5), 0.6 + Math.random() * 0.6, T.z + (Math.random() - 0.5)));
+      toast(ML.knocked(partnerMl()), 1300);
+      ph.rotation.set(0, 0, 0); ph.position.set(T.x, 0.55, T.z);
+      partner.face(1); partner.once('Wave', 2);               // sitting on top of him, waving
+      f.shake = 0.35;
+    }
+    thief.holder.rotation.x += (-1.45 - thief.holder.rotation.x) * 0.3;    // flattened
+    thief.holder.position.set(T.x, 0.12, T.z);
+    f.shake = Math.max(0, (f.shake || 0) - 1 / 60);
+    camera.position.set(T.x + 2.6 + (Math.random() - 0.5) * f.shake, 2.0 + (Math.random() - 0.5) * f.shake, T.z + 4.2);
+    camera.lookAt(T.x, 0.8, T.z);
+    if (t >= TS.END) endThrowScene();
   }
 }
+
+function endThrowScene() {
+  const f = throwFx; if (!f) return;
+  poof(f.partner.holder.position);
+  dropChar(f.thrower); dropChar(f.partner);
+  throwFx = null;
+  player.holder.visible = true;
+  if (scooter) scooter.visible = true;
+  if (shieldMesh) shieldMesh.visible = true;
+  // clear the obstacles right ahead so the run picks up safely
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.type === 'obs' && it.obj.position.z > P.z - 18) { it.obj.removeFromParent(); items.splice(i, 1); }
+  }
+  P.invuln = Math.max(P.invuln, 0.8);
+  show('hud');
+  G.state = 'play';
+}
+
 
 // ---------------------------------------------------------------- input
 function move(dir) {
@@ -986,7 +1049,6 @@ function update(dt) {
     thief.play('Run', 1.1);
   }
   thief.root.rotation.z = stumble > 0 ? Math.sin(stumble * 14) * 0.5 : 0;
-  if (throwFx) updateThrow(dt, tz);
   if (stolenRing) { stolenRing.rotation.y += dt * 2.5; stolenRing.position.y = 2.25 + Math.sin(elapsed * 3) * 0.08; }
 
   recycleTrack(P.z);
@@ -1006,6 +1068,7 @@ function frame() {
   if (G.state !== 'paused') updatePoofs(dt);
   if (sky) sky.update(G.state === 'paused' ? 0 : dt, camera.position);
   if (G.state === 'cutscene') updateEnding(dt);
+  else if (G.state === 'throwscene') updateThrowScene();
   else if (G.state === 'intro') updateIntro();
   else if (player && ['play', 'crash', 'card', 'paused'].includes(G.state)) {
     // camera follows tightly behind, swinging with lane dodges and rising a little on jumps
@@ -1044,14 +1107,15 @@ if (params.has('debug')) {
     step(seconds, dt = 1 / 30) { for (let t = 0; t < seconds && G.state === 'play'; t += dt) { update(dt); for (const m of mixers) m.update(dt); } return G.state; },
     give(who) { activate(who); }, sfx, ending() { stopMusic(); startEnding(); }, get E() { return E; },
     seek(t) { if (!E) return; const prev = E.t; E.start = performance.now() - t * 1000; for (let s = prev; s <= t; s += 0.05) { E.start = performance.now() - s * 1000; updateEnding(0.05); } E.start = performance.now() - t * 1000; updateEnding(0); for (const m of mixers) m.update(0.3); renderer.render(scene, camera); },
-    fillMeter() { G.meter = PARTNER_COST; updateHud(); }, callPartner, get throwFx() { return throwFx; }, get knockT() { return knockT; },
+    fillMeter() { G.meter = PARTNER_COST; updateHud(); }, callPartner,
+    throwSeek(t) { if (!throwFx) return; for (let s = 0; s <= t; s += 0.1) { throwFx.start = performance.now() - s * 1000; updateThrowScene(); if (!throwFx) return; } for (const m of mixers) m.update(0.2); renderer.render(scene, camera); }, get throwFx() { return throwFx; }, get knockT() { return knockT; },
     token(who, ahead = 7) {
       for (const it of items.filter(i => i.type !== 'token' && i.lane === P.lane && i.obj.position.z > P.z - ahead - 3)) { it.obj.removeFromParent(); items.splice(items.indexOf(it), 1); }
       spawnToken(P.z - ahead, P.lane, who);
     },
     goStage(n) {
       if (!player) { player = makeChar('thajas'); world.add(player.holder); thief = makeChar('devan'); world.add(thief.holder); clearStartScene(); show('start', false); }
-      show('card', false); G.stage = n; resetStage(); G.state = 'play'; show('hud'); player.play('Run'); thief.play('Run');
+      show('card', false); show('title', false); show('start', false); G.stage = n; resetStage(); G.state = 'play'; show('hud'); player.play('Run'); thief.play('Run');
       P.invuln = 99;
       for (let t = 0; t < 2; t += 1 / 30) update(1 / 30);
       P.invuln = 0;
