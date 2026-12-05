@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { TILE, makeTile, makeObstacle, loadStageProps, getProp, loadGLB, PROP_KEYS, propCount } from './scenery.js?v=9';
 import { makeSky } from './sky.js?v=2';
-import { initAudio, sfx, startMusic, stopMusic, setMusicTempo, isMuted, setMuted, playClip, stopClip, whenClip, clipDuration, fadeClip } from './audio.js?v=4';
+import { initAudio, sfx, startMusic, stopMusic, setMusicTempo, isMuted, setMuted, playClip, stopClip, whenClip, clipDuration, fadeClip } from './audio.js?v=5';
 
 // ---------------------------------------------------------------- settings
 const params = new URLSearchParams(location.search);
@@ -22,13 +22,41 @@ const STAGES = [
   { name: 'The Railway Station', sky: 0xa9bccb, speed: 13, mover: 0.45 },
   { name: 'The Rooftops', sky: 0x161b40, night: true, speed: 14.5, mover: 0.2 },
 ];
-const STAGE_INTROS = [
-  'The masked thief snatched the ring and ran out of the auditorium!',
-  'He jumped the gate and is running down the street!',
-  'He hopped out of an autorickshaw into the busy market!',
-  'He jumped onto the railway platform!',
-  'He climbed up to the rooftops. This is the final chase!',
-];
+// ---------------------------------------------------------------- in-game dialogue (Malayalam)
+// Everything the characters and story say during play. Menus, buttons and HUD labels stay in English.
+const ML = {
+  names: { devika: 'ദേവിക', thajas: 'തേജസ്' },
+  stages: [
+    'മുഖംമൂടിക്കള്ളൻ മോതിരവും തട്ടിയെടുത്ത് ഓഡിറ്റോറിയത്തിൽ നിന്ന് ഓടി!',
+    'അവൻ ഗേറ്റ് ചാടി റോഡിലൂടെ ഓടുന്നു!',
+    'ഓട്ടോയിൽ നിന്ന് ചാടിയിറങ്ങി അവൻ തിരക്കുള്ള ചന്തയിലേക്ക്!',
+    'അവൻ റെയിൽവേ പ്ലാറ്റ്ഫോമിലേക്ക് ചാടിക്കയറി!',
+    'അവൻ ടെറസിന് മുകളിൽ കയറി. ഇതാണ് അവസാനത്തെ ഓട്ടം!',
+  ],
+  power: {
+    rohith: 'ചേട്ടൻ എത്തി! വഴി മാറിക്കോ!',
+    surya: 'സൂര്യയുടെ സ്പീഡ്! പറപ്പിച്ചോ!',
+    dev: 'ദേവിന്റെ സ്കൂട്ടർ! കേറിക്കോ!',
+    durga: 'ദുർഗയുടെ കവചം! പേടിക്കണ്ട!',
+    gowri: 'ഗൗരിയുടെ കാന്തം! കാശെല്ലാം പോരട്ടെ!',
+    meenachi: 'മീനാച്ചിയുടെ പണി! പഴത്തൊലിയിൽ തെന്നി!',
+  },
+  oodikkoo: 'ഓടിക്കോ!',
+  chath: 'ഛത് ഛത് ഛത്!',
+  go: n => `പോ ${n}, പിടിക്ക്!`,
+  knocked: n => `${n} അവനെ ഇടിച്ചിട്ടു!`,
+  ready: n => `${n} റെഡി! മീറ്ററിൽ തൊട്ടോ`,
+  oops: 'അയ്യോ! ഒന്നൂടെ നോക്ക്',
+  durgaSaved: 'ദുർഗ രക്ഷിച്ചു!',
+  whoIsIt: 'ആരാണ് ഈ മുഖംമൂടിക്കാരൻ?',
+  reveal: 'ദേവൻ!',
+  ringBack: 'മോതിരം ദേവികയുടെ കയ്യിൽ തിരിച്ചെത്തി! 💍',
+  caughtTitle: 'കള്ളനെ പിടിച്ചു! 💍',
+  caughtText: (c, h, rank) => `കള്ളൻ ദേവൻ ആയിരുന്നു! ദേവികയ്ക്കും തേജസിനും വിവാഹനിശ്ചയ ആശംസകൾ! ${c} കോയിനും ${h} ഹാർട്ടും കിട്ടി: ${rank}.`,
+  ranks: ['മോതിരവേട്ട തുടക്കക്കാർ', 'ഷഗുൺ ശേഖരക്കാർ', 'ഇതിഹാസ മോതിരവേട്ടക്കാർ'],
+  newBest: 'പുതിയ റെക്കോർഡ്!',
+};
+const partnerMl = () => ML.names[G.runnerName === 'devika' ? 'thajas' : 'devika'];
 
 // cousins and their power-ups (boys are rarer but stronger)
 const POWERS = {
@@ -350,7 +378,7 @@ function thiefSays(text, secs) {
   x.beginPath(); x.moveTo(220, 145); x.lineTo(256, 192); x.lineTo(290, 145); x.closePath(); x.fill(); x.stroke();
   x.fillRect(222, 136, 66, 14);
   x.fillStyle = '#3a1626'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = '800 62px "Baloo 2", system-ui, sans-serif';
+  x.font = '800 62px "Baloo 2", "Baloo Chettan 2", system-ui, sans-serif';
   x.fillText(text, 256, 82, 460);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   // fixed on-screen size, so it stays readable however far ahead the thief is
@@ -365,10 +393,10 @@ function thiefSays(text, secs) {
 function activate(who) {
   endPower(true);
   const p = POWERS[who];
-  toast(p.label + '!');
+  toast(ML.power[who]);
   sfx.power();
-  // the thief grumbles "chath chath chath!" every time you power up (speech bubble above him too)
-  setTimeout(() => { if (playClip('chath', 1.0)) thiefSays('Chath chath chath!', 2.4); }, 250);
+  // the thief panics with "Oodikkoo!" when a cousin comes to help (speech bubble above him too)
+  setTimeout(() => { if (playClip('oodikkoo', 1.0)) thiefSays(ML.oodikkoo, 2.8); }, 250);
   if (who === 'durga') sfx.shield();
   if (who === 'dev') sfx.scooter();
   if (who === 'meenachi') sfx.prank();
@@ -421,7 +449,9 @@ function callPartner() {
   ch.holder.position.copy(from);
   world.add(ch.holder);
   throwFx = { ch, from, t: 0, dur: 0.7, hit: false, after: 0 };
-  toast(`Go ${partnerLabel()}!`, 900);
+  toast(ML.go(partnerMl()), 900);
+  // the thief's "chath chath chath!" as your partner comes flying at him
+  setTimeout(() => { if (playClip('chath', 1.0)) thiefSays(ML.chath, 2.4); }, 150);
 }
 
 function updateThrow(dt, tz) {
@@ -440,7 +470,7 @@ function updateThrow(dt, tz) {
       knockT = 2.2; stumble = 0;
       prog = Math.min(0.999, prog + 0.12);
       poof(to);
-      toast(`${partnerLabel()} knocked him down!`, 1300);
+      toast(ML.knocked(partnerMl()), 1300);
       h.rotation.set(0, 0, 0);
       f.ch.face(1); f.ch.once('Wave', 0.9);
     }
@@ -514,7 +544,7 @@ function card(title, text, btn, fn) {
 }
 function startStage() {
   resetStage();
-  card(`Stage ${G.stage + 1}: ${STAGES[G.stage].name}`, STAGE_INTROS[G.stage], 'Go!', () => {
+  card(`Stage ${G.stage + 1}: ${STAGES[G.stage].name}`, ML.stages[G.stage], 'Go!', () => {
     G.state = 'play'; show('hud');
     startMusic(G.stage); setMusicTempo(G.stage);
     player.play('Run', 1.1); thief.play('Run', 1.1);
@@ -526,7 +556,7 @@ function crash() {
   G.state = 'crash';
   sfx.crash();
   player.play('Idle');
-  toast('Oops! Try again', 1000);
+  toast(ML.oops, 1000);
   setTimeout(() => { resetStage(); G.state = 'play'; player.play('Run', 1.1); }, 1100);
 }
 function stageClear() {
@@ -547,8 +577,8 @@ function showFinalCard() {
   {
     let best = 0;
     try { best = +localStorage.getItem('ringChaseBest') || 0; if (G.coins > best) localStorage.setItem('ringChaseBest', G.coins); } catch (e) {}
-    const title = G.coins > 600 ? 'Legendary Ring Chaser' : G.coins > 300 ? 'Shagun Collector' : 'Ring Rookie';
-    card('You caught the thief! 💍', `It was Devan all along! Congratulations Devika & Thajas! You collected ${G.coins} coins and ${G.hearts} hearts: ${title}.${best && G.coins > best ? ' New personal best!' : ''}`, 'Play again', () => newGame(G.runnerName));
+    const title = G.coins > 600 ? ML.ranks[2] : G.coins > 300 ? ML.ranks[1] : ML.ranks[0];
+    card(ML.caughtTitle, ML.caughtText(G.coins, G.hearts, title) + (best && G.coins > best ? ' ' + ML.newBest : ''), 'Play again', () => newGame(G.runnerName));
   }
 }
 // ---------------------------------------------------------------- ending cutscene: the big reveal
@@ -560,6 +590,7 @@ function startEnding() {
   G.state = 'cutscene';
   show('hud', false); show('cine');
   $('nameCard').classList.remove('slam'); $('cineCaption').classList.remove('on');
+  $('nameCard').textContent = ML.reveal;
   const T = new THREE.Vector3(0, 0, P.z - 6);
   // clear the track around the scene
   for (const it of items) { if (it.ch) dropChar(it.ch); it.obj.removeFromParent(); }
@@ -584,7 +615,7 @@ function startEnding() {
   const music = playClip('jayaram', 1.0);
   // the timeline runs on the real clock (not frame time) so the visuals stay locked to the music on slow phones
   E = { t: 0, start: performance.now(), T, cast, partner, dropped: false, hit2: false, music, mask: null, ringFly: null };
-  setTimeout(() => { if (E) { $('cineCaption').textContent = 'Who is behind the mask?'; $('cineCaption').classList.add('on'); } }, 900);
+  setTimeout(() => { if (E) { $('cineCaption').textContent = ML.whoIsIt; $('cineCaption').classList.add('on'); } }, 900);
 }
 
 function maskSprite() {
@@ -659,7 +690,7 @@ function updateEnding(dt) {
       thief.holder.remove(stolenRing); world.add(stolenRing); stolenRing.position.copy(from);
       e.ringFly = { from, to: devika.holder.position.clone().add(new THREE.Vector3(0, 1.9, 0)), u: 0 };
     }
-    $('cineCaption').textContent = 'The ring is back with Devika! 💍'; $('cineCaption').classList.add('on');
+    $('cineCaption').textContent = ML.ringBack; $('cineCaption').classList.add('on');
   }
   if (e.ringFly && stolenRing) {
     const r = e.ringFly; r.u = Math.min(1, r.u + dt / 1.1);
@@ -906,7 +937,7 @@ function update(dt) {
         if (it.type === 'coin') { G.coins++; sfx.coin(); } else { G.hearts++; sfx.heart(); }
         const was = G.meter;
         G.meter = Math.min(PARTNER_COST, G.meter + (it.type === 'coin' ? 1 : 5));
-        if (was < PARTNER_COST && G.meter >= PARTNER_COST) { toast(`${partnerLabel()} is ready! Tap the meter`, 1400); sfx.ready(); }
+        if (was < PARTNER_COST && G.meter >= PARTNER_COST) { toast(ML.ready(partnerMl()), 1400); sfx.ready(); }
         o.removeFromParent(); items.splice(i, 1); continue;
       }
     } else if (it.type === 'token') {
@@ -920,7 +951,7 @@ function update(dt) {
         if (hit) {
           if (active && active.who === 'rohith') { /* carried: pass by */ }
           else if (smashing() || P.invuln > 0) { knock(it); }
-          else if (P.shield) { P.invuln = 1; knock(it); endPower(); toast('Durga saved you!'); }
+          else if (P.shield) { P.invuln = 1; knock(it); endPower(); toast(ML.durgaSaved); }
           else { crash(); return; }
         }
       }
